@@ -14,51 +14,48 @@ database_connection();
 
 const uploads = multer({ dest: "uploads/" });
 
-const readCSV = (filePath) => {
-  return new Promise((resolve, reject) => {
-    const results = [];
 
+
+
+
+
+const readCSV = async (filePath) => {
+  const results = [];
+
+  return new Promise((resolve, reject) => {
     fs.createReadStream(filePath)
       .pipe(csv())
       .on("data", (row) => {
-        const cleaned = {};
-        Object.keys(row).forEach(key => {
-          if (row[key]) {
-            cleaned[key.trim()] = row[key].trim();
-          }
-        });
-        if (Object.keys(cleaned).length > 0) results.push(cleaned);
+        results.push(row);   
       })
       .on("end", () => resolve(results))
-      .on("error", err => reject(err));
+      .on("error", (err) => reject(err));
   });
+};
+
+const normalize = (text) => {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, " ")   
+    .replace(/\s+/g, " ")          
+    .trim();
 };
 
 const isBrandInStore = (storeName, brand) => {
   if (!storeName || !brand) return false;
 
-  // Convert both to lowercase
-  let store = storeName.toLowerCase();
-  let b = brand.toLowerCase();
-
-  
-  const noiseWords = [
-    "mall", "store", "exclusive", "bengaluru", "bangalore",
-    "orion", "phoenix", "forum", "mantri", "city",
-    "gateway", "brigade", "whitefield", "rajajinagar"
-  ];
-
-  noiseWords.forEach(word => {
-    store = store.replace(word, "");
-  });
-
-  
-  store = store.replace(/[^a-z0-9 ]/g, " ").trim();
+  const store = normalize(storeName);
+  const b = normalize(brand);
 
  
-  return store.includes(b);
-};
+  if (b.includes(" ")) {
+    return store.includes(b);
+  }
 
+ 
+  const storeWords = store.split(" ");
+  return storeWords.includes(b);
+};
 
 app.post(
   "/upload",
@@ -89,7 +86,7 @@ app.post(
       const brandMap = {};
       giftData.forEach((row, index) => {
         if (row.name) {
-          brandMap[row.name.trim()] = `GC-${index + 1}`; 
+          brandMap[row.name.trim()] = index + 1; 
         }
       });
 
@@ -139,12 +136,11 @@ app.post(
         });
       }
 
-      await MallResult.deleteMany({});
+      
 
       await MallResult.insertMany(output);
 
-      fs.unlinkSync(mallFilePath);
-      fs.unlinkSync(giftFilePath);
+     
 
       res.json({
         message: "Processed & Saved Successfully",
